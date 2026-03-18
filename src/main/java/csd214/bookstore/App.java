@@ -5,19 +5,23 @@ import csd214.bookstore.entities.*;
 import csd214.bookstore.pojos.*;
 import csd214.bookstore.repositories.IRepository;
 import csd214.bookstore.services.BookstoreService;
+import csd214.bookstore.services.SmartphoneService;
 
 import java.util.List;
 import java.util.Scanner;
 
 public class App {
     private IRepository<ProductEntity> repository;
-    private BookstoreService service; // The Chef
+    private BookstoreService bookstoreService;
+    private SmartphoneService smartphoneService;
 
-    // INJECTION: App doesn't use the 'new' keyword for repos anymore
-    public App(IRepository<ProductEntity> repository) {
+    // INJECTION: Now accepts all services
+    public App(IRepository<ProductEntity> repository, SmartphoneService smartphoneService, BookstoreService bookstoreService) {
         this.repository = repository;
-        this.service = new BookstoreService(repository);
+        this.smartphoneService = smartphoneService;
+        this.bookstoreService = bookstoreService;
     }
+
     // UI & Logic
     private CashTill cashTill = new CashTill();
     private Scanner input = new Scanner(System.in);
@@ -30,7 +34,6 @@ public class App {
 
     public void run() {
         System.out.println("Running on: " + repository.getDataSourceType());
-        // Use the new count() method from our in-class exercise
         if (repository.count() == 0) {
             populate();
         }
@@ -45,7 +48,8 @@ public class App {
             System.out.println(" 3. Delete Items");
             System.out.println(" 4. Sell item(s)");
             System.out.println(" 5. List items");
-            System.out.println(" 6. System Reset (Wipe DB)");
+            System.out.println(" 6. Smartphone Operations");
+            System.out.println(" 7. System Reset (Wipe DB)");
             System.out.println("99. Quit");
             System.out.println("***********************");
             System.out.print("Enter choice: ");
@@ -65,7 +69,8 @@ public class App {
                 case 3: deleteItem(); break;
                 case 4: sellItem(); break;
                 case 5: listAny(); break;
-                case 6: systemReset(); break; // New Bulk Delete Feature
+                case 6: smartphoneMenu(); break;
+                case 7: systemReset(); break;
                 case 99: System.out.println("Goodbye."); break;
                 default: System.out.println("Invalid choice.");
             }
@@ -73,7 +78,67 @@ public class App {
     }
 
     // ==========================================
-    // 1. ADD ITEMS
+    // SMARTPHONE MENU
+    // ==========================================
+    public void smartphoneMenu() {
+        int choice = 0;
+        while (choice != 99) {
+            System.out.println("\n--- Smartphone Operations ---");
+            System.out.println(" 1. List all smartphones");
+            System.out.println(" 2. Create demo smartphone");
+            System.out.println(" 3. Upgrade camera");
+            System.out.println(" 4. Extend warranty");
+            System.out.println(" 5. Apply discount");
+            System.out.println("99. Back to main menu");
+            System.out.print("Enter choice: ");
+
+            try {
+                String line = input.nextLine();
+                if (line.trim().isEmpty()) continue;
+                choice = Integer.parseInt(line.trim());
+            } catch (NumberFormatException e) {
+                System.out.println("Invalid input.");
+                choice = 0;
+            }
+
+            switch (choice) {
+                case 1:
+                    smartphoneService.listAll();
+                    break;
+                case 2:
+                    smartphoneService.createDemo();
+                    break;
+                case 3:
+                    System.out.print("Enter smartphone ID: ");
+                    Long id1 = Long.parseLong(input.nextLine());
+                    System.out.print("Enter additional MP: ");
+                    int mp = Integer.parseInt(input.nextLine());
+                    smartphoneService.upgradeCamera(id1, mp);
+                    break;
+                case 4:
+                    System.out.print("Enter smartphone ID: ");
+                    Long id2 = Long.parseLong(input.nextLine());
+                    System.out.print("Enter extra warranty months: ");
+                    int months = Integer.parseInt(input.nextLine());
+                    smartphoneService.extendWarranty(id2, months);
+                    break;
+                case 5:
+                    System.out.print("Enter smartphone ID: ");
+                    Long id3 = Long.parseLong(input.nextLine());
+                    System.out.print("Enter discount percent: ");
+                    double discount = Double.parseDouble(input.nextLine());
+                    smartphoneService.applyDiscount(id3, discount);
+                    break;
+                case 99:
+                    return;
+                default:
+                    System.out.println("Invalid choice.");
+            }
+        }
+    }
+
+    // ==========================================
+    // ADD ITEMS
     // ==========================================
     public void addItem() {
         System.out.println("\n--- Add an item ---");
@@ -83,6 +148,7 @@ public class App {
         System.out.println("4. Ticket");
         System.out.println("5. Pen");
         System.out.println("6. Notebook");
+        System.out.println("7. Smartphone");
         System.out.println("99. Back");
 
         int choice = getIntInput();
@@ -98,7 +164,7 @@ public class App {
                     bEnt.setPrice(bPojo.getPrice());
                     bEnt.setCopies(bPojo.getCopies());
                     bEnt.setAuthor(bPojo.getAuthor());
-                    repository.save(bEnt); // Clean Repository Save
+                    repository.save(bEnt);
                     break;
                 case 2:
                     Magazine mPojo = new Magazine();
@@ -152,6 +218,9 @@ public class App {
                     nEnt.setName(nPojo.getPageCount() + "pg " + nPojo.getBrand() + " Notebook");
                     repository.save(nEnt);
                     break;
+                case 7:
+                    smartphoneService.createDemo();
+                    break;
                 default:
                     System.out.println("Invalid type.");
             }
@@ -163,7 +232,7 @@ public class App {
     }
 
     // ==========================================
-    // 2. LIST ITEMS
+    // LIST ITEMS
     // ==========================================
     public void listAny() {
         List<ProductEntity> results = repository.findAll();
@@ -174,7 +243,7 @@ public class App {
     }
 
     // ==========================================
-    // 3. EDIT ITEMS
+    // EDIT ITEMS
     // ==========================================
     public void editItem() {
         List<ProductEntity> results = repository.findAll();
@@ -192,7 +261,6 @@ public class App {
         ProductEntity entity = results.get(idx);
 
         try {
-            // Manual Mapping: Entity -> POJO to use 'edit()' method
             if (entity instanceof BookEntity) {
                 BookEntity be = (BookEntity) entity;
                 Book pojo = new Book(be.getAuthor(), be.getTitle(), be.getPrice(), be.getCopies());
@@ -216,7 +284,7 @@ public class App {
                 return;
             }
 
-            repository.save(entity); // Automatically performs UPDATE (Merge)
+            repository.save(entity);
             System.out.println("Update successful.");
 
         } catch (Exception e) {
@@ -225,7 +293,7 @@ public class App {
     }
 
     // ==========================================
-    // 4. DELETE ITEMS
+    // DELETE ITEMS
     // ==========================================
     public void deleteItem() {
         List<ProductEntity> results = repository.findAll();
@@ -242,51 +310,45 @@ public class App {
     }
 
     // ==========================================
-    // 5. SELL ITEMS
+    // SELL ITEMS
     // ==========================================
-// Inside src/main/java/csd214/bookstore/App.java
-
     public void sellItem() {
-        // 1. Fetch current list to show the user
         List<ProductEntity> results = repository.findAll();
         if (results.isEmpty()) {
             System.out.println("Inventory is empty. Nothing to sell.");
             return;
         }
 
-        // 2. Display the list so the user can choose an index
         listAny();
         System.out.print("Select index to sell: ");
         int idx = getIntInput();
 
-        // 3. Validate the choice
         if (idx < 0 || idx >= results.size()) {
             System.out.println("Invalid selection.");
             return;
         }
 
-        // 4. Get the Database ID of the selected item
         ProductEntity item = results.get(idx);
         Long dbId = item.getId();
 
-        // 5. DELEGATION: Pass the ID to the Service (The Chef)
-        // The App doesn't care HOW the sale happens, it just tells the service to do it.
-        service.performSale(dbId);
+        bookstoreService.performSale(dbId);
 
-        // 6. Update the UI-side Cash Till
-        // We create a temporary SaleableItem wrapper to pass the price to the Till
         cashTill.sellItem(new SaleableItem() {
             @Override
-            public void sellItem() { /* Logic already handled by service */ }
+            public void sellItem() {
+                // Empty implementation
+            }
             @Override
-            public double getPrice() { return item.getPrice(); }
+            public double getPrice() {
+                return item.getPrice();
+            }
         });
 
         System.out.println("Transaction complete.");
     }
 
     // ==========================================
-    // 6. SYSTEM RESET (Bulk Delete Exercise)
+    // SYSTEM RESET
     // ==========================================
     public void systemReset() {
         System.out.println("\n--- Initiating System Reset ---");
@@ -295,14 +357,13 @@ public class App {
     }
 
     // ==========================================
-    // POPULATE (Faker -> Entities)
+    // POPULATE
     // ==========================================
     public void populate() {
         System.out.println("Populating Database with Faker...");
         Faker faker = new Faker();
 
         for (int i = 0; i < 3; i++) {
-            // Book
             BookEntity b = new BookEntity();
             b.setAuthor(faker.book().author());
             b.setTitle(faker.book().title());
@@ -310,7 +371,6 @@ public class App {
             b.setCopies(faker.number().numberBetween(1, 20));
             repository.save(b);
 
-            // Ticket
             TicketEntity t = new TicketEntity();
             String band = faker.rockBand().name();
             t.setDescription("Concert: " + band);
@@ -318,7 +378,6 @@ public class App {
             t.setName("Ticket: " + band);
             repository.save(t);
 
-            // Pen
             PenEntity p = new PenEntity();
             p.setBrand(faker.company().name());
             p.setColor(faker.color().name());
@@ -326,6 +385,8 @@ public class App {
             p.setName("Pen " + p.getBrand());
             repository.save(p);
         }
+
+        smartphoneService.createDemo();
         System.out.println("Database Ready.");
     }
 
